@@ -77,6 +77,57 @@ async def test_other_scopes_delegate_with_original_callables(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/v1/models", "/muse-code/models"])
+async def test_catalog_get_disconnect_cancels_application(path: str) -> None:
+    app_started = asyncio.Event()
+    app_closed = asyncio.Event()
+
+    async def receive() -> Message:
+        await app_started.wait()
+        return {"type": "http.disconnect"}
+
+    async def app(_scope: Scope, _receive: Receive, _send: Send) -> None:
+        app_started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            app_closed.set()
+
+    await ClientRequestLifetimeMiddleware(cast(ASGIApp, app))(
+        http_scope(path, method="GET"),
+        receive,
+        _unused_send,
+    )
+
+    assert app_closed.is_set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/v1/models/gpt-4o", "/muse-code/models/extra"])
+async def test_non_catalog_get_delegates_unchanged(path: str) -> None:
+    observed: tuple[Scope, Receive, Send] | None = None
+    scope = http_scope(path, method="GET")
+
+    async def receive() -> Message:
+        raise AssertionError("Delegated application does not receive messages")
+
+    async def send(_message: Message) -> None:
+        return None
+
+    async def app(
+        received_scope: Scope,
+        received_receive: Receive,
+        received_send: Send,
+    ) -> None:
+        nonlocal observed
+        observed = (received_scope, received_receive, received_send)
+
+    await ClientRequestLifetimeMiddleware(cast(ASGIApp, app))(scope, receive, send)
+
+    assert observed == (scope, receive, send)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "path",
     [

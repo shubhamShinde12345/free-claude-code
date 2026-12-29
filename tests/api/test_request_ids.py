@@ -145,3 +145,40 @@ async def test_correlation_middleware_passes_non_http_scopes_unchanged() -> None
 
     assert observed_scope is scope
     assert "state" not in scope
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path,has_openai_request_id",
+    [
+        ("/v1/models", True),
+        ("/muse-code/models", True),
+        ("/v1/models/gpt-4o", False),
+        ("/muse-code/models/extra", False),
+    ],
+)
+async def test_catalog_request_id_headers_require_an_exact_path_match(
+    path: str,
+    has_openai_request_id: bool,
+) -> None:
+    sent: list[Message] = []
+
+    async def app(_scope: Scope, _receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"", "more_body": False})
+
+    async def receive() -> Message:
+        raise AssertionError("Test application does not receive messages")
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    scope = _http_scope(path)
+    scope["method"] = "GET"
+    await RequestCorrelationMiddleware(cast(ASGIApp, app))(scope, receive, send)
+
+    headers = Headers(raw=sent[0]["headers"])
+    assert headers["request-id"]
+    assert ("x-request-id" in headers) is has_openai_request_id
+    if has_openai_request_id:
+        assert headers["x-request-id"] == headers["request-id"]

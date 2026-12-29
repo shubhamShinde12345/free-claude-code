@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fastapi.testclient import TestClient
 
-from free_claude_code.api.generation_paths import generation_api
+from free_claude_code.api.generation_paths import generation_api, is_model_catalog_path
 from free_claude_code.application.ports import ProviderCall
 from free_claude_code.cli.uvicorn_server import (
     QueryCredentialFilter,
@@ -316,6 +316,24 @@ def test_only_gemini_generation_methods_are_gemini_under_v1_models(
     path: str, expected: str | None
 ) -> None:
     assert generation_api(path) == expected
+
+
+@pytest.mark.parametrize(
+    "path,expected",
+    [
+        ("/v1/models", True),
+        ("/muse-code/models", True),
+        ("/v1/models/", False),
+        ("/v1/models/gpt-4o", False),
+        ("/muse-code/models/extra", False),
+        ("/v1beta/models/model:generateContent", False),
+    ],
+)
+def test_model_catalog_route_requires_an_exact_path_match(
+    path: str,
+    expected: bool,
+) -> None:
+    assert is_model_catalog_path(path) is expected
 
 
 def test_openai_model_list_is_unchanged_beside_the_gemini_route() -> None:

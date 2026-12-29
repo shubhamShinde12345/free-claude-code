@@ -5,6 +5,12 @@ from typing import Literal
 type WireApi = Literal["messages", "responses", "gemini", "chat"]
 
 _GEMINI_ACTIONS = (":generateContent", ":streamGenerateContent")
+_MODEL_CATALOG_PATHS = frozenset({"/v1/models", "/muse-code/models"})
+
+
+def is_model_catalog_path(path: str) -> bool:
+    """Return whether path is an exact model-catalog route."""
+    return path in _MODEL_CATALOG_PATHS
 
 
 def generation_api(path: str) -> WireApi | None:

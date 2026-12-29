@@ -4,7 +4,7 @@ import asyncio
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from .generation_paths import generation_api
+from .generation_paths import generation_api, is_model_catalog_path
 
 _CLIENT_OWNED_PATHS = frozenset(
     {
@@ -92,9 +92,7 @@ def _owns_client_lifetime(scope: Scope) -> bool:
             scope.get("method") == "POST"
             and (path in _CLIENT_OWNED_PATHS or generation_api(path) is not None)
         )
-        or (
-            scope.get("method") == "GET" and path in {"/v1/models", "/muse-code/models"}
-        )
+        or (scope.get("method") == "GET" and is_model_catalog_path(path))
     )
 
 
